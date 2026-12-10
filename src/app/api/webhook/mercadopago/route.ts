@@ -100,18 +100,31 @@ export async function POST(request: NextRequest) {
     cliente_email: pedido.cliente_email,
   });
 
-  // Gera URL assinada de download (24h)
-  let downloadUrl: string | null = null;
-  if (pedido.produto?.arquivo_path) {
-    const { data: signed } = await supabase.storage
-      .from("produtos")
-      .createSignedUrl(pedido.produto.arquivo_path, 86400); // 24h
+  // Resolve o link de acesso: URL direta (apps) ou URL assinada (arquivos no Storage)
+  let acessoUrl: string | null = null;
+  let isUrlDireta = false;
 
-    downloadUrl = signed?.signedUrl ?? null;
+  if (pedido.produto?.arquivo_path) {
+    if (pedido.produto.arquivo_path.startsWith("http")) {
+      // App ou curso — link direto cadastrado no admin
+      acessoUrl = pedido.produto.arquivo_path;
+      isUrlDireta = true;
+    } else {
+      // Arquivo no Supabase Storage — gera URL assinada de 24h
+      const { data: signed } = await supabase.storage
+        .from("produtos")
+        .createSignedUrl(pedido.produto.arquivo_path, 86400);
+      acessoUrl = signed?.signedUrl ?? null;
+    }
   }
 
   // Envia e-mail com o link
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "";
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "https://loja.photostillo.com.br";
+  const botaoLabel = isUrlDireta ? "Acessar agora" : "Baixar agora";
+  const rodapeLink = isUrlDireta
+    ? ""
+    : `<p style="color: #666; font-size: 13px; margin-top: 12px;">Link válido por 24 horas. Acesse sua conta para baixar novamente.</p>`;
+
   await getResend().emails.send({
     from: process.env.EMAIL_FROM!,
     to: pedido.cliente_email,
@@ -124,14 +137,12 @@ export async function POST(request: NextRequest) {
         <p style="color: #1A1A18; font-size: 16px; line-height: 1.6;">
           Seu pedido de <strong>${pedido.produto?.nome}</strong> foi aprovado.
         </p>
-        ${downloadUrl ? `
+        ${acessoUrl ? `
         <div style="margin: 32px 0;">
-          <a href="${downloadUrl}" style="display: inline-block; background: #B85C38; color: #F2EDE8; text-decoration: none; padding: 14px 32px; border-radius: 4px; font-size: 16px; font-weight: 600;">
-            Baixar agora
+          <a href="${acessoUrl}" style="display: inline-block; background: #B85C38; color: #F2EDE8; text-decoration: none; padding: 14px 32px; border-radius: 4px; font-size: 16px; font-weight: 600;">
+            ${botaoLabel}
           </a>
-          <p style="color: #666; font-size: 13px; margin-top: 12px;">
-            Link válido por 24 horas. Acesse sua conta para baixar novamente.
-          </p>
+          ${rodapeLink}
         </div>
         ` : ""}
         <p style="color: #1A1A18; font-size: 16px; line-height: 1.6;">

@@ -74,7 +74,9 @@ async function ProdutoContent({ slug }: { slug: string }) {
               <span className="text-[#1A1A18]/40 text-sm">à vista no Pix</span>
             </div>
             <p className="text-xs text-[#1A1A18]/40">
-              Entrega imediata · Acesso permanente
+              {produto.slug === "altitude-curso-drone"
+                ? "Curso presencial · Certificado incluso"
+                : "Entrega imediata · Acesso permanente"}
             </p>
           </div>
         </div>

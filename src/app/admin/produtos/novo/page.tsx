@@ -165,7 +165,23 @@ export default function NovoProduto() {
           )}
         </div>
 
-        {/* Upload do arquivo do produto */}
+        {/* Entrega: URL de acesso ou upload de arquivo */}
+        <div>
+          <label className="block text-sm font-medium text-[#1A1A18] mb-1">
+            URL de acesso (para apps e cursos)
+          </label>
+          <input
+            type="url"
+            value={form.arquivo_path.startsWith("http") ? form.arquivo_path : ""}
+            onChange={(e) => set("arquivo_path", e.target.value)}
+            placeholder="https://app.exemplo.com.br"
+            className="w-full border border-[#1A1A18]/20 rounded px-4 py-2.5 focus:outline-none focus:border-[#B85C38] text-sm"
+          />
+          <p className="text-xs text-[#1A1A18]/40 mt-1">
+            Cole o link do app ou da área de membros. Se preencher aqui, não faça upload abaixo.
+          </p>
+        </div>
+
         <div>
           <label className="block text-sm font-medium text-[#1A1A18] mb-1">
             Arquivo do produto (ZIP, PDF etc.)
@@ -180,7 +196,7 @@ export default function NovoProduto() {
             className="block text-sm text-[#1A1A18]/60"
           />
           {uploadingArquivo && <p className="text-xs text-[#B85C38] mt-1">Enviando…</p>}
-          {form.arquivo_path && (
+          {form.arquivo_path && !form.arquivo_path.startsWith("http") && (
             <p className="text-xs text-green-700 mt-1">✓ {form.arquivo_path}</p>
           )}
         </div>
