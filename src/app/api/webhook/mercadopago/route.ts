@@ -1,0 +1,151 @@
+import { NextRequest, NextResponse } from "next/server";
+import { connection } from "next/server";
+import { createHmac } from "crypto";
+import { MercadoPagoConfig, Payment } from "mercadopago";
+import { createServiceClient } from "@/lib/supabase/server";
+import { Resend } from "resend";
+
+function getMp() {
+  return new MercadoPagoConfig({ accessToken: process.env.MP_ACCESS_TOKEN! });
+}
+
+function getResend() {
+  return new Resend(process.env.RESEND_API_KEY!);
+}
+
+function verificarAssinatura(request: NextRequest, corpo: string): boolean {
+  const secret = process.env.MP_WEBHOOK_SECRET;
+  if (!secret) return true; // Em dev sem secret configurado, aceita tudo
+
+  const xSignature = request.headers.get("x-signature");
+  const xRequestId = request.headers.get("x-request-id");
+
+  if (!xSignature || !xRequestId) return false;
+
+  const partes = xSignature.split(",");
+  const ts = partes.find((p) => p.startsWith("ts="))?.split("=")[1];
+  const v1 = partes.find((p) => p.startsWith("v1="))?.split("=")[1];
+
+  if (!ts || !v1) return false;
+
+  const manifesto = `id:${xRequestId};request-id:${xRequestId};ts:${ts};`;
+  const hash = createHmac("sha256", secret).update(manifesto).digest("hex");
+
+  return hash === v1;
+}
+
+export async function POST(request: NextRequest) {
+  await connection();
+  const corpo = await request.text();
+
+  if (!verificarAssinatura(request, corpo)) {
+    return NextResponse.json({ erro: "Assinatura inválida" }, { status: 401 });
+  }
+
+  let evento: { type?: string; data?: { id?: string } };
+  try {
+    evento = JSON.parse(corpo);
+  } catch {
+    return NextResponse.json({ erro: "JSON inválido" }, { status: 400 });
+  }
+
+  // MercadoPago envia type "payment" para notificações de pagamento
+  if (evento.type !== "payment" || !evento.data?.id) {
+    return NextResponse.json({ ok: true });
+  }
+
+  const paymentApi = new Payment(getMp());
+  const pagamento = await paymentApi.get({ id: evento.data.id });
+
+  if (pagamento.status !== "approved") {
+    // Atualiza status se for cancelado/rejeitado
+    if (["cancelled", "rejected"].includes(pagamento.status ?? "")) {
+      const supabase = createServiceClient();
+      await supabase
+        .from("pedidos")
+        .update({ status: "cancelado" })
+        .eq("mp_payment_id", String(pagamento.id));
+    }
+    return NextResponse.json({ ok: true });
+  }
+
+  const supabase = createServiceClient();
+
+  // Busca o pedido pelo mp_payment_id
+  const { data: pedido, error } = await supabase
+    .from("pedidos")
+    .select(`*, produto:produtos(id, nome, slug, arquivo_path)`)
+    .eq("mp_payment_id", String(pagamento.id))
+    .single();
+
+  if (error || !pedido) {
+    return NextResponse.json({ erro: "Pedido não encontrado" }, { status: 404 });
+  }
+
+  // Já processado — idempotência
+  if (pedido.status === "aprovado") {
+    return NextResponse.json({ ok: true });
+  }
+
+  // Marca pedido como aprovado
+  await supabase
+    .from("pedidos")
+    .update({ status: "aprovado", paid_at: new Date().toISOString() })
+    .eq("id", pedido.id);
+
+  // Registra acesso
+  await supabase.from("acessos").insert({
+    pedido_id: pedido.id,
+    produto_id: pedido.produto_id,
+    cliente_email: pedido.cliente_email,
+  });
+
+  // Gera URL assinada de download (24h)
+  let downloadUrl: string | null = null;
+  if (pedido.produto?.arquivo_path) {
+    const { data: signed } = await supabase.storage
+      .from("produtos")
+      .createSignedUrl(pedido.produto.arquivo_path, 86400); // 24h
+
+    downloadUrl = signed?.signedUrl ?? null;
+  }
+
+  // Envia e-mail com o link
+  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "";
+  await getResend().emails.send({
+    from: process.env.EMAIL_FROM!,
+    to: pedido.cliente_email,
+    subject: `Seu produto está pronto — ${pedido.produto?.nome}`,
+    html: `
+      <div style="font-family: 'DM Sans', Arial, sans-serif; max-width: 600px; margin: 0 auto; background: #F2EDE8; padding: 40px 24px;">
+        <h1 style="font-family: Georgia, serif; color: #1A1A18; font-size: 28px; margin-bottom: 8px;">
+          Obrigado pela compra, ${pedido.cliente_nome.split(" ")[0]}!
+        </h1>
+        <p style="color: #1A1A18; font-size: 16px; line-height: 1.6;">
+          Seu pedido de <strong>${pedido.produto?.nome}</strong> foi aprovado.
+        </p>
+        ${downloadUrl ? `
+        <div style="margin: 32px 0;">
+          <a href="${downloadUrl}" style="display: inline-block; background: #B85C38; color: #F2EDE8; text-decoration: none; padding: 14px 32px; border-radius: 4px; font-size: 16px; font-weight: 600;">
+            Baixar agora
+          </a>
+          <p style="color: #666; font-size: 13px; margin-top: 12px;">
+            Link válido por 24 horas. Acesse sua conta para baixar novamente.
+          </p>
+        </div>
+        ` : ""}
+        <p style="color: #1A1A18; font-size: 16px; line-height: 1.6;">
+          Acesse <a href="${baseUrl}/minha-conta" style="color: #B85C38;">${baseUrl}/minha-conta</a>
+          com o e-mail <strong>${pedido.cliente_email}</strong> para ver seus produtos a qualquer momento.
+        </p>
+        <hr style="border: none; border-top: 1px solid #ddd; margin: 32px 0;" />
+        <p style="color: #999; font-size: 13px;">
+          Photo Stillo — Rio de Janeiro<br/>
+          contato@photostillo.com.br
+        </p>
+      </div>
+    `,
+  });
+
+  return NextResponse.json({ ok: true });
+}
