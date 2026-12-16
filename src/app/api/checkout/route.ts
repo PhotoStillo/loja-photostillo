@@ -102,7 +102,7 @@ export async function POST(request: NextRequest) {
           description: `${produto.nome} — Photo Stillo`,
           installments: Number(installments) || 1,
           payment_method_id,
-          issuer_id: issuer_id ? String(issuer_id) : undefined,
+          issuer_id: issuer_id ? Number(issuer_id) : undefined,
           payer: {
             email,
             first_name: firstName,
@@ -212,7 +212,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       pedido_id: pedido.id,
-      barcode: payment.barcode?.content ?? "",
+      barcode: (payment as any).barcode?.content ?? "",
       pdf_url: payment.transaction_details?.external_resource_url ?? null,
     });
   }
