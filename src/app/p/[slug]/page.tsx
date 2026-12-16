@@ -1,6 +1,7 @@
 export const instant = false;
 
 import { Suspense } from "react";
+import Script from "next/script";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { notFound } from "next/navigation";
@@ -82,7 +83,10 @@ async function ProdutoContent({ slug }: { slug: string }) {
         </div>
 
         <div className="sticky top-6">
-          <CheckoutForm produto={produto} />
+          <CheckoutForm
+            produto={produto}
+            mpPublicKey={process.env.NEXT_PUBLIC_MP_PUBLIC_KEY ?? ""}
+          />
         </div>
       </div>
     </main>
@@ -114,6 +118,10 @@ export default async function PaginaProduto({ params }: Props) {
 
   return (
     <div className="min-h-screen bg-[#F2EDE8]">
+      <Script
+        src="https://sdk.mercadopago.com/js/v2"
+        strategy="afterInteractive"
+      />
       <header className="border-b border-[#1A1A18]/10 py-4 px-6">
         <div className="mx-auto max-w-5xl flex items-center justify-between">
           <span className="font-display text-lg text-[#1A1A18] tracking-wide">Photo Stillo</span>

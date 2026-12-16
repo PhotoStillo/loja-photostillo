@@ -9,7 +9,8 @@ function getMp() {
 
 export async function POST(request: NextRequest) {
   await connection();
-  const { nome, email, cpf, produto_id, metodo } = await request.json();
+  const body = await request.json();
+  const { nome, email, cpf, produto_id, metodo } = body;
 
   if (!nome || !email || !cpf || !produto_id || !metodo) {
     return NextResponse.json({ erro: "Dados incompletos" }, { status: 400 });
@@ -17,7 +18,6 @@ export async function POST(request: NextRequest) {
 
   const supabase = createServiceClient();
 
-  // Busca o produto
   const { data: produto, error: produtoErro } = await supabase
     .from("produtos")
     .select("id, nome, preco")
@@ -31,8 +31,13 @@ export async function POST(request: NextRequest) {
 
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
   const cpfLimpo = cpf.replace(/\D/g, "");
-
   const paymentApi = new Payment(getMp());
+
+  const nomeParts = nome.trim().split(" ");
+  const firstName = nomeParts[0];
+  const lastName = nomeParts.slice(1).join(" ") || ".";
+
+  // ── Pix ────────────────────────────────────────────────────────────────────
 
   if (metodo === "pix") {
     const payment = await paymentApi.create({
@@ -42,15 +47,14 @@ export async function POST(request: NextRequest) {
         payment_method_id: "pix",
         payer: {
           email,
-          first_name: nome.split(" ")[0],
-          last_name: nome.split(" ").slice(1).join(" ") || ".",
+          first_name: firstName,
+          last_name: lastName,
           identification: { type: "CPF", number: cpfLimpo },
         },
         notification_url: `${baseUrl}/api/webhook/mercadopago`,
       },
     });
 
-    // Salva pedido no banco
     const { data: pedido, error: pedidoErro } = await supabase
       .from("pedidos")
       .insert({
@@ -77,6 +81,139 @@ export async function POST(request: NextRequest) {
       mp_payment_id: payment.id,
       qr_code: payment.point_of_interaction?.transaction_data?.qr_code,
       qr_code_base64: payment.point_of_interaction?.transaction_data?.qr_code_base64,
+    });
+  }
+
+  // ── Cartão de crédito ──────────────────────────────────────────────────────
+
+  if (metodo === "cartao") {
+    const { token, payment_method_id, installments, issuer_id } = body;
+
+    if (!token) {
+      return NextResponse.json({ erro: "Token do cartão inválido" }, { status: 400 });
+    }
+
+    let payment;
+    try {
+      payment = await paymentApi.create({
+        body: {
+          transaction_amount: produto.preco,
+          token,
+          description: `${produto.nome} — Photo Stillo`,
+          installments: Number(installments) || 1,
+          payment_method_id,
+          issuer_id: issuer_id ? String(issuer_id) : undefined,
+          payer: {
+            email,
+            first_name: firstName,
+            last_name: lastName,
+            identification: { type: "CPF", number: cpfLimpo },
+          },
+          notification_url: `${baseUrl}/api/webhook/mercadopago`,
+        },
+      });
+    } catch (err: any) {
+      return NextResponse.json(
+        { erro: err?.message ?? "Erro ao processar o cartão" },
+        { status: 500 }
+      );
+    }
+
+    const statusFinal =
+      payment.status === "approved" ? "aprovado" : "pendente";
+
+    await supabase.from("pedidos").insert({
+      produto_id,
+      cliente_nome: nome,
+      cliente_email: email,
+      cliente_cpf: cpfLimpo,
+      valor: produto.preco,
+      status: statusFinal,
+      mp_payment_id: String(payment.id),
+      mp_payment_type: "credit_card",
+    });
+
+    return NextResponse.json({
+      status: payment.status,
+      status_detail: payment.status_detail,
+    });
+  }
+
+  // ── Boleto ─────────────────────────────────────────────────────────────────
+
+  if (metodo === "boleto") {
+    const { endereco } = body as {
+      endereco: {
+        cep: string;
+        rua: string;
+        numero: string;
+        bairro: string;
+        cidade: string;
+        uf: string;
+      };
+    };
+
+    if (!endereco?.cep || !endereco?.numero) {
+      return NextResponse.json(
+        { erro: "Endereço incompleto para geração do boleto" },
+        { status: 400 }
+      );
+    }
+
+    let payment;
+    try {
+      payment = await paymentApi.create({
+        body: {
+          transaction_amount: produto.preco,
+          description: `${produto.nome} — Photo Stillo`,
+          payment_method_id: "bolbradesco",
+          payer: {
+            email,
+            first_name: firstName,
+            last_name: lastName,
+            identification: { type: "CPF", number: cpfLimpo },
+            address: {
+              zip_code: endereco.cep.replace(/\D/g, ""),
+              street_name: endereco.rua,
+              street_number: endereco.numero,
+              neighborhood: endereco.bairro,
+              city: endereco.cidade,
+              federal_unit: endereco.uf,
+            },
+          },
+          notification_url: `${baseUrl}/api/webhook/mercadopago`,
+        },
+      });
+    } catch (err: any) {
+      return NextResponse.json(
+        { erro: err?.message ?? "Erro ao gerar o boleto" },
+        { status: 500 }
+      );
+    }
+
+    const { data: pedido, error: pedidoErro } = await supabase
+      .from("pedidos")
+      .insert({
+        produto_id,
+        cliente_nome: nome,
+        cliente_email: email,
+        cliente_cpf: cpfLimpo,
+        valor: produto.preco,
+        status: "pendente",
+        mp_payment_id: String(payment.id),
+        mp_payment_type: "boleto",
+      })
+      .select()
+      .single();
+
+    if (pedidoErro) {
+      return NextResponse.json({ erro: "Erro ao salvar pedido" }, { status: 500 });
+    }
+
+    return NextResponse.json({
+      pedido_id: pedido.id,
+      barcode: payment.barcode?.content ?? "",
+      pdf_url: payment.transaction_details?.external_resource_url ?? null,
     });
   }
 
