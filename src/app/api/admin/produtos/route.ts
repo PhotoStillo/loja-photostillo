@@ -32,6 +32,7 @@ export async function POST(request: NextRequest) {
       arquivo_path: body.arquivo_path || null,
       capa_url: body.capa_url || null,
       ativo: body.ativo ?? true,
+      categoria: body.categoria || "stillo-digital",
     })
     .select()
     .single();

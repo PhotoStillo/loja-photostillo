@@ -1,3 +1,11 @@
+export type Categoria = "photo-stillo" | "stillo-digital" | "recreio-business";
+
+export const CATEGORIAS: { value: Categoria; label: string }[] = [
+  { value: "photo-stillo", label: "Photo Stillo" },
+  { value: "stillo-digital", label: "Stillo Digital" },
+  { value: "recreio-business", label: "Recreio Business" },
+];
+
 export type Produto = {
   id: string;
   slug: string;
@@ -7,6 +15,7 @@ export type Produto = {
   arquivo_path: string | null;
   capa_url: string | null;
   ativo: boolean;
+  categoria: Categoria;
   created_at: string;
 };
 

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { slugify } from "@/lib/utils";
+import { CATEGORIAS, type Categoria } from "@/types";
 
 export default function NovoProduto() {
   const router = useRouter();
@@ -17,6 +18,7 @@ export default function NovoProduto() {
     capa_url: "",
     arquivo_path: "",
     ativo: true,
+    categoria: "stillo-digital" as Categoria,
   });
 
   const [uploadingCapa, setUploadingCapa] = useState(false);
@@ -132,6 +134,20 @@ export default function NovoProduto() {
             onChange={(e) => set("descricao", e.target.value)}
             className="w-full border border-[#1A1A18]/20 rounded px-4 py-2.5 focus:outline-none focus:border-[#B85C38] resize-none"
           />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium text-[#1A1A18] mb-1">Marca *</label>
+          <select
+            required
+            value={form.categoria}
+            onChange={(e) => set("categoria", e.target.value as Categoria)}
+            className="w-full border border-[#1A1A18]/20 rounded px-4 py-2.5 focus:outline-none focus:border-[#B85C38] bg-white"
+          >
+            {CATEGORIAS.map((c) => (
+              <option key={c.value} value={c.value}>{c.label}</option>
+            ))}
+          </select>
         </div>
 
         <div>
