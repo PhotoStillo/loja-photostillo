@@ -12,6 +12,8 @@ export type Produto = {
   nome: string;
   descricao: string | null;
   preco: number;
+  preco_promocional: number | null;
+  estoque: number | null;
   arquivo_path: string | null;
   capa_url: string | null;
   ativo: boolean;
@@ -31,6 +33,8 @@ export type Pedido = {
   status: StatusPedido;
   mp_payment_id: string | null;
   mp_payment_type: string | null;
+  mp_taxa: number | null;
+  mp_liquido: number | null;
   mp_qr_code: string | null;
   mp_qr_code_base64: string | null;
   created_at: string;

@@ -29,6 +29,14 @@ export async function POST(request: NextRequest) {
       nome: body.nome,
       descricao: body.descricao || null,
       preco: parseFloat(body.preco),
+      preco_promocional:
+        body.preco_promocional === null || body.preco_promocional === undefined || body.preco_promocional === ""
+          ? null
+          : parseFloat(body.preco_promocional),
+      estoque:
+        body.estoque === null || body.estoque === undefined || body.estoque === ""
+          ? null
+          : parseInt(body.estoque, 10),
       arquivo_path: body.arquivo_path || null,
       capa_url: body.capa_url || null,
       ativo: body.ativo ?? true,

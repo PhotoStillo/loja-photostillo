@@ -5,6 +5,16 @@ export function formatarPreco(valor: number): string {
   }).format(valor);
 }
 
+/** Produto está em promoção quando o promocional existe e é menor que o preço cheio. */
+export function temPromocao(p: { preco: number; preco_promocional: number | null }): boolean {
+  return p.preco_promocional != null && p.preco_promocional > 0 && p.preco_promocional < p.preco;
+}
+
+/** Preço que a loja pública cobra de fato. */
+export function precoEfetivo(p: { preco: number; preco_promocional: number | null }): number {
+  return temPromocao(p) ? (p.preco_promocional as number) : p.preco;
+}
+
 export function formatarData(iso: string): string {
   return new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "short",

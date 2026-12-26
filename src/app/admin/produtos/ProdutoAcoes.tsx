@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import type { Produto } from "@/types";
 
 export default function ProdutoAcoes({ produto }: { produto: Produto }) {
@@ -28,26 +29,32 @@ export default function ProdutoAcoes({ produto }: { produto: Produto }) {
   }
 
   return (
-    <div className="flex gap-3 text-sm">
+    <div className="flex gap-3 text-sm whitespace-nowrap">
       <a
         href={`/p/${produto.slug}`}
         target="_blank"
         rel="noreferrer"
-        className="text-[#B85C38] hover:underline"
+        className="text-[#F2CE84] hover:underline"
       >
         Ver
       </a>
+      <Link
+        href={`/admin/produtos/${produto.id}`}
+        className="text-[#F2CE84] hover:underline"
+      >
+        Editar
+      </Link>
       <button
         onClick={alternarAtivo}
         disabled={carregando}
-        className="text-[#1A1A18]/60 hover:text-[#1A1A18] transition-colors disabled:opacity-40"
+        className="text-[#F5F1E8]/60 hover:text-[#F5F1E8] transition-colors disabled:opacity-40"
       >
         {produto.ativo ? "Desativar" : "Ativar"}
       </button>
       <button
         onClick={excluir}
         disabled={carregando}
-        className="text-red-500 hover:text-red-700 transition-colors disabled:opacity-40"
+        className="text-red-400 hover:text-red-300 transition-colors disabled:opacity-40"
       >
         Excluir
       </button>

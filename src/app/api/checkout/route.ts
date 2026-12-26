@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connection } from "next/server";
 import { MercadoPagoConfig, Payment } from "mercadopago";
 import { createServiceClient } from "@/lib/supabase/server";
+import { precoEfetivo } from "@/lib/utils";
 
 function getMp() {
   return new MercadoPagoConfig({ accessToken: process.env.MP_ACCESS_TOKEN! });
@@ -20,7 +21,7 @@ export async function POST(request: NextRequest) {
 
   const { data: produto, error: produtoErro } = await supabase
     .from("produtos")
-    .select("id, nome, preco")
+    .select("id, nome, preco, preco_promocional, estoque")
     .eq("id", produto_id)
     .eq("ativo", true)
     .single();
@@ -28,6 +29,13 @@ export async function POST(request: NextRequest) {
   if (produtoErro || !produto) {
     return NextResponse.json({ erro: "Produto não encontrado" }, { status: 404 });
   }
+
+  if (produto.estoque != null && produto.estoque <= 0) {
+    return NextResponse.json({ erro: "Produto esgotado" }, { status: 400 });
+  }
+
+  // Preço cobrado: promocional quando existir, senão o preço cheio
+  const valorFinal = precoEfetivo(produto);
 
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || "http://localhost:3000";
   const cpfLimpo = cpf.replace(/\D/g, "");
@@ -42,7 +50,7 @@ export async function POST(request: NextRequest) {
   if (metodo === "pix") {
     const payment = await paymentApi.create({
       body: {
-        transaction_amount: produto.preco,
+        transaction_amount: valorFinal,
         description: `${produto.nome} — Photo Stillo`,
         payment_method_id: "pix",
         payer: {
@@ -62,7 +70,7 @@ export async function POST(request: NextRequest) {
         cliente_nome: nome,
         cliente_email: email,
         cliente_cpf: cpfLimpo,
-        valor: produto.preco,
+        valor: valorFinal,
         status: "pendente",
         mp_payment_id: String(payment.id),
         mp_payment_type: "pix",
@@ -97,7 +105,7 @@ export async function POST(request: NextRequest) {
     try {
       payment = await paymentApi.create({
         body: {
-          transaction_amount: produto.preco,
+          transaction_amount: valorFinal,
           token,
           description: `${produto.nome} — Photo Stillo`,
           installments: Number(installments) || 1,
@@ -127,11 +135,28 @@ export async function POST(request: NextRequest) {
       cliente_nome: nome,
       cliente_email: email,
       cliente_cpf: cpfLimpo,
-      valor: produto.preco,
+      valor: valorFinal,
       status: statusFinal,
       mp_payment_id: String(payment.id),
       mp_payment_type: "credit_card",
+      paid_at: statusFinal === "aprovado" ? new Date().toISOString() : null,
+      mp_taxa:
+        statusFinal === "aprovado"
+          ? payment.fee_details?.reduce((s, f) => s + (Number(f.amount) || 0), 0) ?? null
+          : null,
+      mp_liquido:
+        statusFinal === "aprovado" && payment.transaction_details?.net_received_amount != null
+          ? Number(payment.transaction_details.net_received_amount)
+          : null,
     });
+
+    // Baixa de estoque quando o cartão aprova na hora
+    if (statusFinal === "aprovado" && produto.estoque != null) {
+      await supabase
+        .from("produtos")
+        .update({ estoque: Math.max(0, produto.estoque - 1) })
+        .eq("id", produto_id);
+    }
 
     return NextResponse.json({
       status: payment.status,
@@ -164,7 +189,7 @@ export async function POST(request: NextRequest) {
     try {
       payment = await paymentApi.create({
         body: {
-          transaction_amount: produto.preco,
+          transaction_amount: valorFinal,
           description: `${produto.nome} — Photo Stillo`,
           payment_method_id: "bolbradesco",
           payer: {
@@ -198,7 +223,7 @@ export async function POST(request: NextRequest) {
         cliente_nome: nome,
         cliente_email: email,
         cliente_cpf: cpfLimpo,
-        valor: produto.preco,
+        valor: valorFinal,
         status: "pendente",
         mp_payment_id: String(payment.id),
         mp_payment_type: "boleto",

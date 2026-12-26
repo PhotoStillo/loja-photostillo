@@ -12,17 +12,23 @@ export default function AdminLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen bg-[#F2EDE8]">
-      <header className="border-b border-[#1A1A18]/10 bg-[#1A1A18] text-[#F2EDE8]">
+    <div className="min-h-screen bg-[#121110] text-[#F5F1E8]">
+      <header className="border-b border-[#C9922E]/30 bg-[#0C0B0A]">
         <div className="mx-auto max-w-6xl px-4 py-3 flex items-center justify-between">
-          <Link href="/admin" className="font-display text-lg tracking-wide">
+          <Link href="/admin" className="font-display text-lg tracking-wide text-[#F2CE84]">
             Photo Stillo · Admin
           </Link>
           <nav className="flex gap-6 text-sm">
-            <Link href="/admin/produtos" className="hover:text-[#B85C38] transition-colors">
+            <Link href="/admin" className="text-[#F5F1E8]/80 hover:text-[#F2CE84] transition-colors">
+              Dashboard
+            </Link>
+            <Link href="/admin/vendas" className="text-[#F5F1E8]/80 hover:text-[#F2CE84] transition-colors">
+              Vendas
+            </Link>
+            <Link href="/admin/produtos" className="text-[#F5F1E8]/80 hover:text-[#F2CE84] transition-colors">
               Produtos
             </Link>
-            <Link href="/admin/pedidos" className="hover:text-[#B85C38] transition-colors">
+            <Link href="/admin/pedidos" className="text-[#F5F1E8]/80 hover:text-[#F2CE84] transition-colors">
               Pedidos
             </Link>
             <LogoutButton />

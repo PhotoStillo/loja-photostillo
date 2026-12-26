@@ -9,7 +9,7 @@ export default function LogoutButton() {
   return (
     <button
       onClick={sair}
-      className="hover:text-[#B85C38] transition-colors cursor-pointer"
+      className="text-[#F5F1E8]/80 hover:text-[#F2CE84] transition-colors cursor-pointer"
     >
       Sair
     </button>

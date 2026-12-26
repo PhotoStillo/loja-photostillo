@@ -2,7 +2,7 @@ export const instant = false;
 
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { formatarPreco } from "@/lib/utils";
+import { formatarPreco, precoEfetivo, temPromocao } from "@/lib/utils";
 import Link from "next/link";
 import type { Metadata } from "next";
 
@@ -20,7 +20,7 @@ export default async function Home() {
   const supabase = await createClient();
   const { data: produtos } = await supabase
     .from("produtos")
-    .select("id, slug, nome, descricao, preco, capa_url")
+    .select("id, slug, nome, descricao, preco, preco_promocional, capa_url")
     .eq("ativo", true)
     .order("created_at", { ascending: false });
 
@@ -58,7 +58,14 @@ export default async function Home() {
                 {p.descricao && (
                   <p className="text-[#1A1A18]/50 text-sm line-clamp-2 mb-3">{p.descricao}</p>
                 )}
-                <span className="font-display text-[#B85C38] text-xl">{formatarPreco(p.preco)}</span>
+                {temPromocao(p) ? (
+                  <span className="flex items-baseline gap-2">
+                    <span className="text-[#1A1A18]/40 line-through">{formatarPreco(p.preco)}</span>
+                    <span className="font-display text-[#B85C38] text-xl">{formatarPreco(precoEfetivo(p))}</span>
+                  </span>
+                ) : (
+                  <span className="font-display text-[#B85C38] text-xl">{formatarPreco(p.preco)}</span>
+                )}
               </div>
             </Link>
           ))}

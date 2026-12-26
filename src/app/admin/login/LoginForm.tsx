@@ -41,15 +41,15 @@ export default function LoginForm() {
         placeholder="Senha"
         required
         autoFocus
-        className="w-full border border-[#1A1A18]/20 rounded px-4 py-3 text-[#1A1A18] bg-white placeholder-[#1A1A18]/30 focus:outline-none focus:border-[#B85C38]"
+        className="w-full border border-white/10 rounded px-4 py-3 text-[#F5F1E8] bg-[#262320] placeholder-[#A79E8E]/50 focus:outline-none focus:border-[#C9922E]"
       />
 
-      {erro && <p className="text-red-600 text-sm">{erro}</p>}
+      {erro && <p className="text-red-400 text-sm">{erro}</p>}
 
       <button
         type="submit"
         disabled={carregando}
-        className="w-full bg-[#B85C38] text-[#F2EDE8] py-3 rounded font-medium hover:bg-[#9A4A2A] transition-colors disabled:opacity-50"
+        className="w-full bg-[#C9922E] text-[#171310] py-3 rounded font-semibold hover:bg-[#F2CE84] transition-colors disabled:opacity-50"
       >
         {carregando ? "Entrando…" : "Entrar"}
       </button>

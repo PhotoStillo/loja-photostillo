@@ -5,7 +5,7 @@ import Script from "next/script";
 import { connection } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { notFound } from "next/navigation";
-import { formatarPreco } from "@/lib/utils";
+import { formatarPreco, precoEfetivo, temPromocao } from "@/lib/utils";
 import type { Metadata } from "next";
 import CheckoutForm from "./CheckoutForm";
 
@@ -44,6 +44,9 @@ async function ProdutoContent({ slug }: { slug: string }) {
   if (!produto) notFound();
 
   const preco = produto.preco as number;
+  const emPromocao = temPromocao(produto);
+  const precoFinal = precoEfetivo(produto);
+  const esgotado = produto.estoque != null && produto.estoque <= 0;
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-10">
@@ -69,11 +72,21 @@ async function ProdutoContent({ slug }: { slug: string }) {
 
           <div className="bg-white rounded-xl p-5 border border-[#1A1A18]/10">
             <div className="flex items-baseline gap-2 mb-1">
+              {emPromocao && (
+                <span className="text-[#1A1A18]/40 text-xl line-through">
+                  {formatarPreco(preco)}
+                </span>
+              )}
               <span className="font-display text-3xl text-[#1A1A18]">
-                {formatarPreco(preco)}
+                {formatarPreco(precoFinal)}
               </span>
               <span className="text-[#1A1A18]/40 text-sm">à vista no Pix</span>
             </div>
+            {emPromocao && (
+              <span className="inline-block bg-[#C9922E] text-[#171310] text-xs font-semibold px-2 py-0.5 rounded mb-1">
+                Promoção
+              </span>
+            )}
             <p className="text-xs text-[#1A1A18]/40">
               {produto.slug === "altitude-curso-drone"
                 ? "Curso presencial · Certificado incluso"
@@ -83,10 +96,23 @@ async function ProdutoContent({ slug }: { slug: string }) {
         </div>
 
         <div className="sticky top-6">
-          <CheckoutForm
-            produto={produto}
-            mpPublicKey={process.env.NEXT_PUBLIC_MP_PUBLIC_KEY ?? ""}
-          />
+          {esgotado ? (
+            <div className="bg-white rounded-xl p-6 border border-[#1A1A18]/10 text-center">
+              <p className="font-display text-2xl text-[#1A1A18] mb-2">Esgotado</p>
+              <p className="text-[#1A1A18]/60 text-sm">
+                Este produto está sem estoque no momento. Fale com a gente pelo{" "}
+                <a href="mailto:contato@photostillo.com.br" className="text-[#B85C38] hover:underline">
+                  contato@photostillo.com.br
+                </a>
+                .
+              </p>
+            </div>
+          ) : (
+            <CheckoutForm
+              produto={{ ...produto, preco: precoFinal }}
+              mpPublicKey={process.env.NEXT_PUBLIC_MP_PUBLIC_KEY ?? ""}
+            />
+          )}
         </div>
       </div>
     </main>

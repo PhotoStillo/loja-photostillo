@@ -74,7 +74,7 @@ export async function POST(request: NextRequest) {
   // Busca o pedido pelo mp_payment_id
   const { data: pedido, error } = await supabase
     .from("pedidos")
-    .select(`*, produto:produtos(id, nome, slug, arquivo_path)`)
+    .select(`*, produto:produtos(id, nome, slug, arquivo_path, estoque)`)
     .eq("mp_payment_id", String(pagamento.id))
     .single();
 
@@ -82,16 +82,44 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ erro: "Pedido não encontrado" }, { status: 404 });
   }
 
-  // Já processado — idempotência
+  // Taxa do Mercado Pago (soma dos fee_details) e valor líquido recebido
+  const mpTaxa =
+    pagamento.fee_details?.reduce((s, f) => s + (Number(f.amount) || 0), 0) ?? null;
+  const mpLiquido =
+    pagamento.transaction_details?.net_received_amount != null
+      ? Number(pagamento.transaction_details.net_received_amount)
+      : null;
+
+  // Já processado — idempotência.
+  // (Cartão aprova direto no checkout; aqui só completamos taxa/líquido se faltarem.)
   if (pedido.status === "aprovado") {
+    if (pedido.mp_taxa == null && (mpTaxa != null || mpLiquido != null)) {
+      await supabase
+        .from("pedidos")
+        .update({ mp_taxa: mpTaxa, mp_liquido: mpLiquido })
+        .eq("id", pedido.id);
+    }
     return NextResponse.json({ ok: true });
   }
 
-  // Marca pedido como aprovado
+  // Marca pedido como aprovado, gravando taxa e líquido do MP
   await supabase
     .from("pedidos")
-    .update({ status: "aprovado", paid_at: new Date().toISOString() })
+    .update({
+      status: "aprovado",
+      paid_at: new Date().toISOString(),
+      mp_taxa: mpTaxa,
+      mp_liquido: mpLiquido,
+    })
     .eq("id", pedido.id);
+
+  // Baixa de estoque (só quando o produto tem controle de estoque)
+  if (pedido.produto?.estoque != null) {
+    await supabase
+      .from("produtos")
+      .update({ estoque: Math.max(0, pedido.produto.estoque - 1) })
+      .eq("id", pedido.produto_id);
+  }
 
   // Registra acesso
   await supabase.from("acessos").insert({
@@ -99,6 +127,34 @@ export async function POST(request: NextRequest) {
     produto_id: pedido.produto_id,
     cliente_email: pedido.cliente_email,
   });
+
+  // Liberação automática no Finanças Fernandes (produtos com URL de acesso)
+  // O segredo fica só na variável de ambiente FINANCAS_LOJA_SECRET.
+  const lojaSecret = process.env.FINANCAS_LOJA_SECRET;
+  if (lojaSecret && pedido.produto?.arquivo_path?.startsWith("http")) {
+    try {
+      const resp = await fetch("https://financas.photostillo.com.br/api/loja/liberar", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Loja-Secret": lojaSecret,
+        },
+        body: JSON.stringify({
+          email: pedido.cliente_email,
+          nome: pedido.cliente_nome,
+          plano: pedido.produto.slug,
+        }),
+      });
+      if (!resp.ok) {
+        console.error(
+          `Finanças: liberação recusada (${resp.status}) para o pedido ${pedido.id}`
+        );
+      }
+    } catch (err) {
+      // Não derruba o webhook: o acesso da loja já foi liberado acima
+      console.error(`Finanças: falha ao liberar o pedido ${pedido.id}`, err);
+    }
+  }
 
   // Resolve o link de acesso: URL direta (apps) ou URL assinada (arquivos no Storage)
   let acessoUrl: string | null = null;
